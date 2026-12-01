@@ -64,10 +64,14 @@
             <label for="userName">Họ và tên <span style="color:red">*</span></label>
             <input type="text" id="userName" placeholder="Nhập đầy đủ họ và tên của bạn..." required>
         </div>
-        <div class="form-group">
+                <div class="form-group">
             <label for="userUnit">Đơn vị công tác / Phòng ban <span style="color:red">*</span></label>
-            <input type="text" id="userUnit" placeholder="Nhập tên cơ quan, đơn vị..." required>
+            <select id="userUnit" onchange="toggleOtherUnit()" style="width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px; background: white;">
+                <option value="">-- Chọn đơn vị của bạn --</option>
+            </select>
+            <input type="text" id="otherUnitInput" placeholder="Nhập tên đơn vị khác..." style="display: none; margin-top: 10px;">
         </div>
+
         <button class="btn" onclick="startQuiz()">Bắt đầu làm bài</button>
     </div>
 
@@ -193,6 +197,24 @@
             if (quizData.length === 0) {
                 throw new Error('Tệp data.xlsx không có dữ liệu câu hỏi hợp lệ. Vui lòng kiểm tra lại định dạng bảng.');
             }
+	// Đọc danh sách đơn vị từ cột Donvi
+            const unitSelect = document.getElementById('userUnit');
+            const units = new Set();
+            for (let i = headerRowIndex + 1; i < rows.length; i++) {
+                const u = String(rows[i][7] || '').trim(); // Cột H (cột thứ 8, chỉ số 7)
+                if (u) units.add(u);
+            }
+            units.forEach(u => {
+                const opt = document.createElement('option');
+                opt.value = u;
+                opt.textContent = u;
+                unitSelect.appendChild(opt);
+            });
+            // Thêm tùy chọn nhập tay nếu không có trong danh sách
+            const otherOpt = document.createElement('option');
+            otherOpt.value = 'OTHER';
+            otherOpt.textContent = '-- Đơn vị khác (tự nhập) --';
+            unitSelect.appendChild(otherOpt);
 
             document.getElementById('loading').classList.add('hidden');
             document.getElementById('step-info').classList.remove('hidden');
@@ -204,14 +226,28 @@
         }
     });
 
+        function toggleOtherUnit() {
+        const selectVal = document.getElementById('userUnit').value;
+        document.getElementById('otherUnitInput').style.display = (selectVal === 'OTHER') ? 'block' : 'none';
+    }
+
+    function getSelectedUnit() {
+        const selectVal = document.getElementById('userUnit').value;
+        if (selectVal === 'OTHER') {
+            return document.getElementById('otherUnitInput').value.trim();
+        }
+        return selectVal;
+    }
+
     function startQuiz() {
         const name = document.getElementById('userName').value.trim();
-        const unit = document.getElementById('userUnit').value.trim();
+        const unit = getSelectedUnit();
 
         if (!name || !unit) {
             alert('Vui lòng nhập đầy đủ Họ tên và Đơn vị trước khi bắt đầu!');
             return;
         }
+
 
         document.getElementById('display-name').textContent = name;
         document.getElementById('display-unit').textContent = unit;
