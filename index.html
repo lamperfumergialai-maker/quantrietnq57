@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trắc nghiệm Nghị quyết 57-NQ/TW</title>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <style>
+        :root {
+            --primary: #0f4c81;
+            --primary-hover: #0a365c;
+            --bg: #f4f7f6;
+            --card: #ffffff;
+            --text: #333333;
+            --border: #dce1e5;
+            --success: #198754;
+            --danger: #dc3545;
+        }
+        * { box-sizing: border-box; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg); color: var(--text); margin: 0; padding: 20px; line-height: 1.6; }
+        .container { max-width: 850px; margin: 0 auto; background: var(--card); padding: 30px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.08); }
+        h1 { color: var(--primary); text-align: center; font-size: 24px; margin-bottom: 5px; text-transform: uppercase; }
+        p.subtitle { text-align: center; color: #666; margin-top: 0; margin-bottom: 25px; font-size: 15px; }
+        .form-group { margin-bottom: 18px; }
+        label { display: block; font-weight: 600; margin-bottom: 6px; }
+        input[type="text"] { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px; }
+        input[type="text"]:focus { outline: none; border-color: var(--primary); }
+        .btn { background-color: var(--primary); color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: 600; border-radius: 6px; cursor: pointer; display: inline-block; transition: 0.2s; }
+        .btn:hover { background-color: var(--primary-hover); }
+        .btn-success { background-color: var(--success); }
+        .btn-success:hover { background-color: #146c43; }
+        .btn-outline { background-color: transparent; border: 1px solid var(--primary); color: var(--primary); }
+        .btn-outline:hover { background-color: #eef4f9; }
+        .question-card { border: 1px solid var(--border); border-radius: 8px; padding: 18px; margin-bottom: 16px; background: #fafbfc; }
+        .question-title { font-weight: 600; margin-bottom: 12px; color: #111; }
+        .option-label { display: block; padding: 10px 12px; margin-bottom: 8px; background: white; border: 1px solid #e0e0e0; border-radius: 6px; cursor: pointer; transition: 0.15s; }
+        .option-label:hover { background-color: #f0f6fc; border-color: var(--primary); }
+        .option-label input { margin-right: 10px; transform: scale(1.1); }
+        .hidden { display: none; }
+        .result-box { border: 2px solid var(--primary); border-radius: 8px; padding: 25px; background: #f8fbff; margin-top: 20px; }
+        .result-table { width: 100%; border-collapse: collapse; margin: 15px 0; background: white; }
+        .result-table th, .result-table td { border: 1px solid var(--border); padding: 12px; text-align: left; }
+        .result-table th { background-color: #eef4f9; width: 35%; }
+        .badge { padding: 6px 12px; border-radius: 4px; color: white; font-weight: bold; display: inline-block; }
+        .badge-pass { background-color: var(--success); }
+        .badge-fail { background-color: var(--danger); }
+        .status-msg { text-align: center; padding: 20px; font-weight: 500; color: #555; }
+        .error-msg { color: var(--danger); text-align: center; font-weight: 600; }
+        .action-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Tìm hiểu Nghị quyết số 57-NQ/TW</h1>
+    <p class="subtitle">Về đột phá phát triển khoa học, công nghệ, đổi mới sáng tạo và chuyển đổi số quốc gia</p>
+
+    <div id="loading" class="status-msg">Đang tải dữ liệu câu hỏi từ <b>data.xlsx</b>...</div>
+    <div id="error-box" class="error-msg hidden"></div>
+
+    <div id="step-info" class="hidden">
+        <div class="form-group">
+            <label for="userName">Họ và tên <span style="color:red">*</span></label>
+            <input type="text" id="userName" placeholder="Nhập đầy đủ họ và tên của bạn..." required>
+        </div>
+        <div class="form-group">
+            <label for="userUnit">Đơn vị công tác / Phòng ban <span style="color:red">*</span></label>
+            <input type="text" id="userUnit" placeholder="Nhập tên cơ quan, đơn vị..." required>
+        </div>
+        <button class="btn" onclick="startQuiz()">Bắt đầu làm bài</button>
+    </div>
+
+    <div id="step-quiz" class="hidden">
+        <div style="background: #eef4f9; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; display: flex; justify-content: space-between; flex-wrap: wrap;">
+            <span><strong>Thí sinh:</strong> <span id="display-name"></span></span>
+            <span><strong>Đơn vị:</strong> <span id="display-unit"></span></span>
+        </div>
+        <div id="questions-container"></div>
+        <button class="btn btn-success" onclick="submitQuiz()">Nộp bài & Xem kết quả</button>
+    </div>
+
+    <div id="step-result" class="hidden">
+        <div class="result-box">
+            <h2 style="margin-top:0; color: var(--primary); text-align:center;">KẾT QUẢ BÀI LÀM</h2>
+            <table class="result-table">
+                <tr>
+                    <th>Họ và tên</th>
+                    <td id="res-name"></td>
+                </tr>
+                <tr>
+                    <th>Đơn vị</th>
+                    <td id="res-unit"></td>
+                </tr>
+                <tr>
+                    <th>Ngày làm bài</th>
+                    <td id="res-date"></td>
+                </tr>
+                <tr>
+                    <th>Số câu trả lời đúng</th>
+                    <td id="res-score"></td>
+                </tr>
+                <tr>
+                    <th>Đánh giá xếp loại</th>
+                    <td id="res-status"></td>
+                </tr>
+            </table>
+
+            <div class="action-bar">
+                <button class="btn btn-success" onclick="exportResultExcel()">Tải file kết quả (.xlsx)</button>
+                <button class="btn btn-outline" onclick="copyResultText()">Sao chép kết quả</button>
+                <button class="btn" onclick="location.reload()">Làm lại bài thi</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+    let quizData = [];
+    let finalResult = {};
+    const PASS_PERCENTAGE = 0.8;
+
+    window.addEventListener('DOMContentLoaded', async () => {
+        try {
+            const response = await fetch('data.xlsx');
+            if (!response.ok) {
+                throw new Error('Không tìm thấy tệp data.xlsx. Hãy đảm bảo tệp data.xlsx nằm cùng thư mục với index.html.');
+            }
+            const arrayBuffer = await response.arrayBuffer();
+            const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+            const firstSheetName = workbook.SheetNames[0];
+            const worksheet = workbook.Sheets[firstSheetName];
+            
+            const rawData = XLSX.utils.sheet_to_json(worksheet);
+            
+            quizData = rawData.map((row, index) => ({
+                stt: row['STT'] || (index + 1),
+                question: row['Câu hỏi'] || '',
+                A: row['Đáp án A'] || '',
+                B: row['Đáp án B'] || '',
+                C: row['Đáp án C'] || '',
+                D: row['Đáp án D'] || '',
+                answer: String(row['Đáp án đúng'] || '').trim().toUpperCase()
+            })).filter(q => q.question !== '');
+
+            if (quizData.length === 0) {
+                throw new Error('Tệp data.xlsx không có dữ liệu câu hỏi hợp lệ.');
+            }
+
+            document.getElementById('loading').classList.add('hidden');
+            document.getElementById('step-info').classList.remove('hidden');
+        } catch (err) {
+            document.getElementById('loading').classList.add('hidden');
+            const errBox = document.getElementById('error-box');
+            errBox.textContent = 'Lỗi: ' + err.message;
+            errBox.classList.remove('hidden');
+        }
+    });
+
+    function startQuiz() {
+        const name = document.getElementById('userName').value.trim();
+        const unit = document.getElementById('userUnit').value.trim();
+
+        if (!name || !unit) {
+            alert('Vui lòng nhập đầy đủ Họ tên và Đơn vị trước khi bắt đầu!');
+            return;
+        }
+
+        document.getElementById('display-name').textContent = name;
+        document.getElementById('display-unit').textContent = unit;
+
+        renderQuestions();
+        document.getElementById('step-info').classList.add('hidden');
+        document.getElementById('step-quiz').classList.remove('hidden');
+    }
+
+    function renderQuestions() {
+        const container = document.getElementById('questions-container');
+        container.innerHTML = '';
+
+        quizData.forEach((item, idx) => {
+            const card = document.createElement('div');
+            card.className = 'question-card';
+            
+            let optionsHtml = '';
+            ['A', 'B', 'C', 'D'].forEach(opt => {
+                if (item[opt]) {
+                    optionsHtml += `
+                        <label class="option-label">
+                            <input type="radio" name="q_${idx}" value="${opt}">
+                            <strong>${opt}.</strong> ${item[opt]}
+                        </label>
+                    `;
+                }
+            });
+
+            card.innerHTML = `
+                <div class="question-title">Câu ${item.stt}: ${item.question}</div>
+                <div>${optionsHtml}</div>
+            `;
+            container.appendChild(card);
+        });
+    }
+
+    function submitQuiz() {
+        let correctCount = 0;
+        let unanswered = [];
+
+        quizData.forEach((item, idx) => {
+            const selected = document.querySelector(`input[name="q_${idx}"]:checked`);
+            if (!selected) {
+                unanswered.push(item.stt);
+            } else if (selected.value === item.answer) {
+                correctCount++;
+            }
+        });
+
+        if (unanswered.length > 0) {
+            const confirmSubmit = confirm(`Bạn chưa trả lời ${unanswered.length} câu (Câu: ${unanswered.join(', ')}). Bạn có chắc chắn muốn nộp bài không?`);
+            if (!confirmSubmit) return;
+        }
+
+        const total = quizData.length;
+        const isPassed = (correctCount / total) >= PASS_PERCENTAGE;
+        const statusText = isPassed ? 'Đạt' : 'Không đạt';
+
+        const now = new Date();
+        const dateStr = now.toLocaleDateString('vi-VN') + ' ' + now.toLocaleTimeString('vi-VN', {hour: '2-digit', minute:'2-digit'});
+
+        finalResult = {
+            name: document.getElementById('userName').value.trim(),
+            unit: document.getElementById('userUnit').value.trim(),
+            date: dateStr,
+            score: `${correctCount}/${total}`,
+            status: statusText
+        };
+
+        document.getElementById('res-name').textContent = finalResult.name;
+        document.getElementById('res-unit').textContent = finalResult.unit;
+        document.getElementById('res-date').textContent = finalResult.date;
+        document.getElementById('res-score').textContent = finalResult.score + ` (${Math.round((correctCount/total)*100)}%)`;
+
+        const statusEl = document.getElementById('res-status');
+        statusEl.innerHTML = `<span class="badge ${isPassed ? 'badge-pass' : 'badge-fail'}">${statusText.toUpperCase()}</span>`;
+
+        document.getElementById('step-quiz').classList.add('hidden');
+        document.getElementById('step-result').classList.remove('hidden');
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+
+    function exportResultExcel() {
+        const exportData = [{
+            'Họ và tên': finalResult.name,
+            'Đơn vị': finalResult.unit,
+            'Ngày làm': finalResult.date,
+            'Điểm số': finalResult.score,
+            'Kết quả': finalResult.status
+        }];
+
+        const ws = XLSX.utils.json_to_sheet(exportData);
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, 'KetQua');
+
+        const safeName = finalResult.name.replace(/\s+/g, '_');
+        XLSX.writeFile(wb, `KetQua_NQ57_${safeName}.xlsx`);
+    }
+
+    function copyResultText() {
+        const text = `Tên: ${finalResult.name} | Đơn vị: ${finalResult.unit} | Ngày làm: ${finalResult.date} | Kết quả: ${finalResult.status} (${finalResult.score})`;
+        navigator.clipboard.writeText(text).then(() => {
+            alert('Đã sao chép kết quả:\n' + text);
+        });
+    }
+</script>
+</body>
+</html>
