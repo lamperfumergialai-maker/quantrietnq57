@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Trắc nghiệm Nghị quyết 57-NQ/TW</title>
-    <script src="https://cdn.sheetjs.com/xlsx-0.20.2/package/dist/xlsx.full.min.js"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
     <style>
         :root {
             --primary: #0f4c81;
@@ -23,8 +23,16 @@
         p.subtitle { text-align: center; color: #666; margin-top: 0; margin-bottom: 25px; font-size: 15px; }
         .form-group { margin-bottom: 18px; }
         label { display: block; font-weight: 600; margin-bottom: 6px; }
-        input[type="text"] { width: 100%; padding: 12px; border: 1px solid var(--border); border-radius: 6px; font-size: 15px; }
-        input[type="text"]:focus { outline: none; border-color: var(--primary); }
+        input[type="text"], select {
+            width: 100%;
+            padding: 12px;
+            border: 1px solid var(--border);
+            border-radius: 6px;
+            font-size: 15px;
+            background-color: #fff;
+        }
+        input[type="text"]:focus, select:focus { outline: none; border-color: var(--primary); }
+        .hint-text { font-size: 13px; color: #666; margin-top: 4px; }
         .btn { background-color: var(--primary); color: white; border: none; padding: 12px 24px; font-size: 16px; font-weight: 600; border-radius: 6px; cursor: pointer; display: inline-block; transition: 0.2s; }
         .btn:hover { background-color: var(--primary-hover); }
         .btn-success { background-color: var(--success); }
@@ -45,7 +53,7 @@
         .badge-pass { background-color: var(--success); }
         .badge-fail { background-color: var(--danger); }
         .status-msg { text-align: center; padding: 20px; font-weight: 500; color: #555; }
-        .error-msg { color: var(--danger); text-align: center; font-weight: 600; background: #fff5f5; padding: 15px; border-radius: 6px; border: 1px solid #feb2b2; }
+        .error-msg { color: var(--danger); text-align: center; font-weight: 600; padding: 15px; background: #fff5f5; border-radius: 6px; border: 1px solid #feb2b2; }
         .action-bar { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
     </style>
 </head>
@@ -55,7 +63,7 @@
     <h1>Tìm hiểu Nghị quyết số 57-NQ/TW</h1>
     <p class="subtitle">Về đột phá phát triển khoa học, công nghệ, đổi mới sáng tạo và chuyển đổi số quốc gia</p>
 
-    <div id="loading" class="status-msg">Đang tải dữ liệu câu hỏi từ <b>data.xlsx</b>...</div>
+    <div id="loading" class="status-msg">Đang tải dữ liệu từ <b>data.xlsx</b>...</div>
     <div id="error-box" class="error-msg hidden"></div>
 
     <!-- Bước 1: Nhập thông tin thí sinh -->
@@ -64,16 +72,22 @@
             <label for="userName">Họ và tên <span style="color:red">*</span></label>
             <input type="text" id="userName" placeholder="Nhập đầy đủ họ và tên của bạn..." required>
         </div>
+
         <div class="form-group">
-            <label for="userUnit">Đơn vị công tác / Phòng ban <span style="color:red">*</span></label>
-            <input type="text" id="userUnit" placeholder="Nhập tên cơ quan, đơn vị..." required>
+            <label for="userUnitSelect">Đơn vị công tác / Phòng ban <span style="color:red">*</span></label>
+            <select id="userUnitSelect" onchange="handleUnitChange()">
+                <option value="">-- Chọn đơn vị từ danh sách --</option>
+            </select>
+            <input type="text" id="userUnitCustom" class="hidden" style="margin-top: 10px;" placeholder="Nhập tên đơn vị khác của bạn...">
+            <div class="hint-text" id="unit-hint">Danh sách đơn vị được tải tự động từ cột <b>Donvi</b> trong tệp <code>data.xlsx</code>.</div>
         </div>
+
         <button class="btn" onclick="startQuiz()">Bắt đầu làm bài</button>
     </div>
 
     <!-- Bước 2: Danh sách câu hỏi -->
     <div id="step-quiz" class="hidden">
-        <div style="background: #eef4f9; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; display: flex; justify-content: space-between; flex-wrap: wrap;">
+        <div style="background: #eef4f9; padding: 12px 16px; border-radius: 6px; margin-bottom: 20px; display: flex; justify-content: space-between; flex-wrap: wrap; gap: 10px;">
             <span><strong>Thí sinh:</strong> <span id="display-name"></span></span>
             <span><strong>Đơn vị:</strong> <span id="display-unit"></span></span>
         </div>
@@ -119,80 +133,99 @@
 
 <script>
     let quizData = [];
+    let unitList = [];
     let finalResult = {};
-    const PASS_PERCENTAGE = 0.8; // Yêu cầu đạt >= 80%
+    const PASS_PERCENTAGE = 0.8; // Yêu cầu đạt >= 80% (16/20 câu)
+
+    function normalizeText(str) {
+        return String(str || '').trim().toLowerCase();
+    }
 
     window.addEventListener('DOMContentLoaded', async () => {
         try {
+            if (typeof XLSX === 'undefined') {
+                throw new Error('Không tải được thư viện đọc Excel. Vui lòng kiểm tra kết nối mạng.');
+            }
+
             const response = await fetch('data.xlsx?v=' + new Date().getTime());
             if (!response.ok) {
                 throw new Error('Không tìm thấy tệp data.xlsx. Hãy đảm bảo tệp data.xlsx nằm cùng thư mục với index.html.');
             }
+
             const arrayBuffer = await response.arrayBuffer();
             const workbook = XLSX.read(arrayBuffer, { type: 'array' });
             const firstSheetName = workbook.SheetNames[0];
             const worksheet = workbook.Sheets[firstSheetName];
-            
-            // Đọc dữ liệu dạng mảng 2 chiều (header: 1) để tránh lỗi lệch tên cột hoặc có dòng tiêu đề phía trên
+
+            // Đọc toàn bộ dữ liệu dưới dạng mảng 2 chiều để dò dòng tiêu đề chính xác
             const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: '' });
-            
-            // Tìm dòng chứa tiêu đề cột ("Câu hỏi" hoặc "STT")
+
             let headerRowIndex = -1;
-            for (let i = 0; i < Math.min(rows.length, 10); i++) {
-                const rowStr = rows[i].map(c => String(c).trim().toLowerCase());
-                if (rowStr.includes('câu hỏi') || rowStr.includes('đáp án a')) {
+            let colMap = { stt: 0, question: 1, A: 2, B: 3, C: 4, D: 5, answer: 6, donvi: -1 };
+
+            for (let i = 0; i < Math.min(rows.length, 15); i++) {
+                const row = rows[i].map(cell => normalizeText(cell));
+                const qIdx = row.findIndex(c => c.includes('câu hỏi') || c === 'cau hoi' || c === 'question');
+                if (qIdx !== -1) {
                     headerRowIndex = i;
+                    colMap.question = qIdx;
+                    const sttIdx = row.findIndex(c => c === 'stt' || c === 'tt');
+                    if (sttIdx !== -1) colMap.stt = sttIdx;
+                    const aIdx = row.findIndex(c => c.includes('đáp án a') || c === 'a');
+                    if (aIdx !== -1) colMap.A = aIdx;
+                    const bIdx = row.findIndex(c => c.includes('đáp án b') || c === 'b');
+                    if (bIdx !== -1) colMap.B = bIdx;
+                    const cIdx = row.findIndex(c => c.includes('đáp án c') || c === 'c');
+                    if (cIdx !== -1) colMap.C = cIdx;
+                    const dIdx = row.findIndex(c => c.includes('đáp án d') || c === 'd');
+                    if (dIdx !== -1) colMap.D = dIdx;
+                    const ansIdx = row.findIndex(c => c.includes('đáp án đúng') || c.includes('dap an dung') || c === 'đáp án');
+                    if (ansIdx !== -1) colMap.answer = ansIdx;
+                    const dvIdx = row.findIndex(c => c === 'donvi' || c === 'đơn vị' || c === 'don vi');
+                    if (dvIdx !== -1) colMap.donvi = dvIdx;
                     break;
                 }
             }
 
-            if (headerRowIndex !== -1) {
-                const headers = rows[headerRowIndex].map(h => String(h).trim().toLowerCase());
-                const idxStt = headers.findIndex(h => h === 'stt' || h.includes('số thứ tự'));
-                const idxQ = headers.findIndex(h => h.includes('câu hỏi'));
-                const idxA = headers.findIndex(h => h.includes('đáp án a') || h === 'a');
-                const idxB = headers.findIndex(h => h.includes('đáp án b') || h === 'b');
-                const idxC = headers.findIndex(h => h.includes('đáp án c') || h === 'c');
-                const idxD = headers.findIndex(h => h.includes('đáp án d') || h === 'd');
-                const idxAns = headers.findIndex(h => h.includes('đáp án đúng') || h.includes('đáp án'));
+            if (headerRowIndex === -1) {
+                throw new Error('Không tìm thấy dòng tiêu đề cột "Câu hỏi" trong tệp data.xlsx.');
+            }
 
-                for (let i = headerRowIndex + 1; i < rows.length; i++) {
-                    const r = rows[i];
-                    if (!r || r.length === 0) continue;
-                    const qText = idxQ !== -1 ? String(r[idxQ]).trim() : '';
-                    if (!qText) continue;
+            const unitSet = new Set();
 
-                    quizData.push({
-                        stt: (idxStt !== -1 && r[idxStt]) ? r[idxStt] : (quizData.length + 1),
-                        question: qText,
-                        A: idxA !== -1 ? String(r[idxA]).trim() : '',
-                        B: idxB !== -1 ? String(r[idxB]).trim() : '',
-                        C: idxC !== -1 ? String(r[idxC]).trim() : '',
-                        D: idxD !== -1 ? String(r[idxD]).trim() : '',
-                        answer: idxAns !== -1 ? String(r[idxAns]).trim().toUpperCase().charAt(0) : ''
-                    });
-                }
-            } else {
-                // Dự phòng: đọc theo thứ tự cột mặc định [STT, Câu hỏi, A, B, C, D, Đáp án]
-                for (let i = 1; i < rows.length; i++) {
-                    const r = rows[i];
-                    if (r && r.length >= 6 && String(r[1]).trim() !== '') {
-                        quizData.push({
-                            stt: r[0] || i,
-                            question: String(r[1]).trim(),
-                            A: String(r[2] || '').trim(),
-                            B: String(r[3] || '').trim(),
-                            C: String(r[4] || '').trim(),
-                            D: String(r[5] || '').trim(),
-                            answer: String(r[6] || '').trim().toUpperCase().charAt(0)
-                        });
+            for (let i = headerRowIndex + 1; i < rows.length; i++) {
+                const r = rows[i];
+                if (!r) continue;
+
+                // Thu thập danh sách đơn vị từ cột Donvi (kể cả ở dòng không có câu hỏi nếu bạn nhập danh sách dài hơn 20 đơn vị)
+                if (colMap.donvi !== -1 && r[colMap.donvi] !== undefined) {
+                    const dvVal = String(r[colMap.donvi]).trim();
+                    if (dvVal !== '') {
+                        unitSet.add(dvVal);
                     }
                 }
+
+                const qText = String(r[colMap.question] || '').trim();
+                const ansText = String(r[colMap.answer] || '').trim().toUpperCase();
+                if (!qText || !['A', 'B', 'C', 'D'].includes(ansText)) continue;
+
+                quizData.push({
+                    stt: String(r[colMap.stt] || (quizData.length + 1)).trim(),
+                    question: qText,
+                    A: String(r[colMap.A] || '').trim(),
+                    B: String(r[colMap.B] || '').trim(),
+                    C: String(r[colMap.C] || '').trim(),
+                    D: String(r[colMap.D] || '').trim(),
+                    answer: ansText
+                });
             }
 
             if (quizData.length === 0) {
-                throw new Error('Tệp data.xlsx không có dữ liệu câu hỏi hợp lệ. Vui lòng kiểm tra lại định dạng bảng.');
+                throw new Error('Tệp data.xlsx không có dữ liệu câu hỏi hợp lệ.');
             }
+
+            unitList = Array.from(unitSet);
+            populateUnitSelect(unitList);
 
             document.getElementById('loading').classList.add('hidden');
             document.getElementById('step-info').classList.remove('hidden');
@@ -204,12 +237,59 @@
         }
     });
 
+    function populateUnitSelect(units) {
+        const selectEl = document.getElementById('userUnitSelect');
+        const customInput = document.getElementById('userUnitCustom');
+        const hintEl = document.getElementById('unit-hint');
+
+        if (units.length === 0) {
+            // Nếu data.xlsx chưa có cột Donvi thì tự động chuyển sang ô nhập tay
+            selectEl.classList.add('hidden');
+            customInput.classList.remove('hidden');
+            hintEl.textContent = 'Nhập tên cơ quan, đơn vị công tác của bạn.';
+            return;
+        }
+
+        units.forEach(u => {
+            const opt = document.createElement('option');
+            opt.value = u;
+            opt.textContent = u;
+            selectEl.appendChild(opt);
+        });
+
+        // Thêm tùy chọn Khác để dự phòng
+        const otherOpt = document.createElement('option');
+        otherOpt.value = '__OTHER__';
+        otherOpt.textContent = '-- Đơn vị khác (tự nhập) --';
+        selectEl.appendChild(otherOpt);
+    }
+
+    function handleUnitChange() {
+        const selectEl = document.getElementById('userUnitSelect');
+        const customInput = document.getElementById('userUnitCustom');
+        if (selectEl.value === '__OTHER__') {
+            customInput.classList.remove('hidden');
+            customInput.focus();
+        } else {
+            customInput.classList.add('hidden');
+        }
+    }
+
+    function getSelectedUnit() {
+        const selectEl = document.getElementById('userUnitSelect');
+        const customInput = document.getElementById('userUnitCustom');
+        if (selectEl.classList.contains('hidden') || selectEl.value === '__OTHER__') {
+            return customInput.value.trim();
+        }
+        return selectEl.value.trim();
+    }
+
     function startQuiz() {
         const name = document.getElementById('userName').value.trim();
-        const unit = document.getElementById('userUnit').value.trim();
+        const unit = getSelectedUnit();
 
         if (!name || !unit) {
-            alert('Vui lòng nhập đầy đủ Họ tên và Đơn vị trước khi bắt đầu!');
+            alert('Vui lòng nhập đầy đủ Họ tên và chọn/nhập Đơn vị trước khi bắt đầu!');
             return;
         }
 
@@ -228,16 +308,14 @@
         quizData.forEach((item, idx) => {
             const card = document.createElement('div');
             card.className = 'question-card';
-            
+
             let optionsHtml = '';
             ['A', 'B', 'C', 'D'].forEach(opt => {
                 if (item[opt]) {
-                    // Xóa tiền tố "A. " nếu trong file Excel đã có sẵn để tránh lặp "A. A. ..."
-                    let optText = item[opt].replace(new RegExp('^' + opt + '[\.\:\)]\s*', 'i'), '');
                     optionsHtml += `
                         <label class="option-label">
                             <input type="radio" name="q_${idx}" value="${opt}">
-                            <strong>${opt}.</strong> ${optText}
+                            <strong>${opt}.</strong> ${item[opt]}
                         </label>
                     `;
                 }
@@ -278,7 +356,7 @@
 
         finalResult = {
             name: document.getElementById('userName').value.trim(),
-            unit: document.getElementById('userUnit').value.trim(),
+            unit: getSelectedUnit(),
             date: dateStr,
             score: `${correctCount}/${total}`,
             status: statusText
@@ -317,9 +395,11 @@
     function copyResultText() {
         const text = `Tên: ${finalResult.name} | Đơn vị: ${finalResult.unit} | Ngày làm: ${finalResult.date} | Kết quả: ${finalResult.status} (${finalResult.score})`;
         navigator.clipboard.writeText(text).then(() => {
-            alert('Đã sao chép kết quả:\n' + text);
+            alert('Đã sao chép kết quả:
+' + text);
         });
     }
 </script>
+
 </body>
 </html>
