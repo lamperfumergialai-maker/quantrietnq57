@@ -53,10 +53,9 @@
 
 <div class="container">
     <div style="text-align: center; margin-bottom: 15px;">
-        <img src="logo.png" alt="Logo đơn vị" style="max-height: 100px; width: auto;">
+        <img src="logo.png" alt="Logo đơn vị" style="max-height: 85px; width: auto;">
     </div>
-    <h1>PV01 - Tìm hiểu Nghị quyết số 57-NQ/TW</h1>
-
+    <h1>Tìm hiểu Nghị quyết số 57-NQ/TW</h1>
     <p class="subtitle">Về đột phá phát triển khoa học, công nghệ, đổi mới sáng tạo và chuyển đổi số quốc gia</p>
 
     <div id="loading" class="status-msg">Đang tải dữ liệu câu hỏi từ <b>data.xlsx</b>...</div>
@@ -162,7 +161,9 @@
                 const idxB = headers.findIndex(h => h.includes('đáp án b') || h === 'b');
                 const idxC = headers.findIndex(h => h.includes('đáp án c') || h === 'c');
                 const idxD = headers.findIndex(h => h.includes('đáp án d') || h === 'd');
-                const idxAns = headers.findIndex(h => h.includes('đáp án đúng') || h.includes('đáp án'));
+                // Cố định cột đáp án đúng tại cột G (chỉ số 6).
+                // Cột G chứa trực tiếp một trong các giá trị A/B/C/D.
+                const idxAns = 6;
 
                 for (let i = headerRowIndex + 1; i < rows.length; i++) {
                     const r = rows[i];
@@ -177,7 +178,7 @@
                         B: idxB !== -1 ? String(r[idxB]).trim() : '',
                         C: idxC !== -1 ? String(r[idxC]).trim() : '',
                         D: idxD !== -1 ? String(r[idxD]).trim() : '',
-                        answer: idxAns !== -1 ? String(r[idxAns]).trim().toUpperCase().charAt(0) : ''
+                        answer: String(r[idxAns] || '').trim().toUpperCase()
                     });
                 }
             } else {
@@ -200,6 +201,15 @@
 
             if (quizData.length === 0) {
                 throw new Error('Tệp data.xlsx không có dữ liệu câu hỏi hợp lệ. Vui lòng kiểm tra lại định dạng bảng.');
+            }
+
+            // Kiểm tra đáp án cột G phải là A, B, C hoặc D.
+            const invalidAnswers = quizData.filter(q => !['A', 'B', 'C', 'D'].includes(q.answer));
+            if (invalidAnswers.length > 0) {
+                throw new Error(
+                    'Cột G (đáp án đúng) phải chứa A/B/C/D. Dữ liệu không hợp lệ tại câu: ' +
+                    invalidAnswers.map(q => q.stt).join(', ')
+                );
             }
 	// Đọc danh sách đơn vị từ cột Donvi
             const unitSelect = document.getElementById('userUnit');
@@ -318,7 +328,7 @@
 
         finalResult = {
             name: document.getElementById('userName').value.trim(),
-            unit: document.getElementById('userUnit').value.trim(),
+            unit: getSelectedUnit(),
             date: dateStr,
             score: `${correctCount}/${total}`,
             status: statusText
